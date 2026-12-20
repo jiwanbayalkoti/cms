@@ -284,7 +284,7 @@
                                 @endif
                             @endif
                         </td>
-                        <td class="px-2 py-2.5 text-right align-top" onclick="event.stopPropagation();">
+                        <td class="px-2 py-2.5 text-right align-top">
                             <div class="d-flex gap-1 justify-content-end flex-wrap loan-row-actions">
                                 @if($loan->direction === 'received' && !$isClosed && $isApproved)
                                     <button type="button"
@@ -496,7 +496,7 @@
 </div>
 
 <!-- Payment Modal -->
-<div class="modal fade" id="loanPaymentModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="loanPaymentModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
@@ -553,7 +553,6 @@
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary" id="loanPaymentModalSubmitBtn" onclick="submitLoanPayment()">Save Payment</button>
             </div>
         </div>
@@ -604,6 +603,7 @@
     let loanCrudModalInstance = null;
     let loanPaymentModalInstance = null;
     let currentLoanId = null;
+    let loanOutstandingRequestController = null;
     let loanPaymentModalEl = null;
     let loanPaymentPartyEl = null;
     let loanPaymentFormEl = null;
@@ -613,6 +613,34 @@
         loanPaymentPartyEl = document.getElementById('loanPaymentParty');
         loanPaymentFormEl = document.getElementById('loanPaymentForm');
         return !!(loanPaymentModalEl && loanPaymentFormEl);
+    }
+
+    function initializeLoanPaymentModal() {
+        if (!resolveLoanPaymentElements() || loanPaymentModalEl.dataset.lifecycleBound === 'true') {
+            return;
+        }
+
+        loanPaymentModalEl.dataset.lifecycleBound = 'true';
+        loanPaymentModalEl.dataset.closeRequested = 'false';
+        loanPaymentModalEl.addEventListener('click', function(event) {
+            if (event.target.closest('.btn-close[data-bs-dismiss="modal"]')) {
+                loanPaymentModalEl.dataset.closeRequested = 'true';
+            }
+        });
+        loanPaymentModalEl.addEventListener('hide.bs.modal', function(event) {
+            if (loanPaymentModalEl.dataset.closeRequested !== 'true') {
+                event.preventDefault();
+                return;
+            }
+
+            const active = document.activeElement;
+            if (active && loanPaymentModalEl.contains(active) && typeof active.blur === 'function') {
+                active.blur();
+            }
+        });
+        loanPaymentModalEl.addEventListener('hidden.bs.modal', function() {
+            loanPaymentModalEl.dataset.closeRequested = 'false';
+        });
     }
 
     function ensureLoanPaymentModalInBody() {
@@ -843,6 +871,7 @@
         }
 
         ensureLoanPaymentModalInBody();
+        initializeLoanPaymentModal();
 
         if (!resolveLoanPaymentElements()) {
             console.error('Loan payment modal not found in DOM.');
@@ -890,21 +919,9 @@
             }
         }
 
-        // Always recreate fresh modal instance to prevent stale transition state
-        // after multiple opens.
-        if (loanPaymentModalInstance) {
-            try { loanPaymentModalInstance.dispose(); } catch (e) {}
-            loanPaymentModalInstance = null;
-        }
-
-        // Ensure modal element is in a clean state before showing again.
-        loanPaymentModalEl.classList.remove('show');
-        loanPaymentModalEl.style.display = 'none';
-        loanPaymentModalEl.setAttribute('aria-hidden', 'true');
-
-        loanPaymentModalInstance = new bootstrap.Modal(loanPaymentModalEl, {
-            backdrop: true,
-            keyboard: true,
+        loanPaymentModalInstance = bootstrap.Modal.getOrCreateInstance(loanPaymentModalEl, {
+            backdrop: 'static',
+            keyboard: false,
             focus: true,
         });
         loanPaymentModalInstance.show();
@@ -915,19 +932,34 @@
 
     function refreshLoanOutstanding() {
         if (!currentLoanId) return;
+        const loanId = currentLoanId;
         const dateEl = document.querySelector('#loanPaymentForm input[name="payment_date"]');
         const asOf = dateEl?.value || '{{ date('Y-m-d') }}';
 
-        fetch(`${loanPaymentStoreUrlBase}/${currentLoanId}/outstanding?as_of=${encodeURIComponent(asOf)}`, {
-            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        loanOutstandingRequestController?.abort();
+        loanOutstandingRequestController = new AbortController();
+
+        fetch(`${loanPaymentStoreUrlBase}/${loanId}/outstanding?as_of=${encodeURIComponent(asOf)}`, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+            signal: loanOutstandingRequestController.signal,
         })
-        .then(r => r.json())
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Failed to load loan details (${response.status}).`);
+            }
+            return response.json();
+        })
         .then(data => {
+            if (currentLoanId !== loanId) return;
             document.getElementById('loanOutstandingPrincipal').textContent = (data.principal_outstanding || 0).toFixed(2);
             document.getElementById('loanOutstandingInterest').textContent = (data.interest_due || 0).toFixed(2);
             document.getElementById('loanOutstandingTotal').textContent = (data.total_due || 0).toFixed(2);
         })
-        .catch(() => {});
+        .catch(error => {
+            if (error.name !== 'AbortError') {
+                console.error('Unable to refresh loan details:', error);
+            }
+        });
     }
 
     document.addEventListener('input', function(e) {
@@ -1018,6 +1050,7 @@
     document.addEventListener('DOMContentLoaded', function() {
         resolveLoanPaymentElements();
         resolveLoanCrudElements();
+        initializeLoanPaymentModal();
 
         // Ensure delete confirm message never gets hidden by other UI logic.
         const deleteModalEl = document.getElementById('loanDeleteConfirmModal');
@@ -1031,29 +1064,7 @@
             });
         }
 
-        // Payment modal lifecycle cleanup to support unlimited open/close.
-        if (loanPaymentModalEl) {
-            loanPaymentModalEl.addEventListener('hide.bs.modal', function() {
-                const active = document.activeElement;
-                if (active && loanPaymentModalEl.contains(active) && typeof active.blur === 'function') {
-                    active.blur();
-                }
-            });
-
-            loanPaymentModalEl.addEventListener('hidden.bs.modal', function() {
-                document.body.classList.remove('modal-open');
-                document.body.style.removeProperty('padding-right');
-                document.querySelectorAll('.modal-backdrop').forEach(function(el) {
-                    el.remove();
-                });
-
-                if (loanPaymentModalInstance) {
-                    try { loanPaymentModalInstance.dispose(); } catch (e) {}
-                    loanPaymentModalInstance = null;
-                }
-            });
-        }
     });
+    initializeLoanPaymentModal();
 </script>
 @endpush
-

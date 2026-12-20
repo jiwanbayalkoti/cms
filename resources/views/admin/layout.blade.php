@@ -1811,6 +1811,9 @@
             try {
                 // Tailwind-style custom modals used in many pages
                 document.querySelectorAll('[id$="Modal"], [id$="ConfirmationModal"]').forEach(function(el) {
+                    if (el.classList && el.classList.contains('modal')) {
+                        return;
+                    }
                     if (el.classList && !el.classList.contains('hidden')) {
                         el.classList.add('hidden');
                     }
@@ -1827,19 +1830,20 @@
                     }
                 });
 
-                // Bootstrap modal cleanup (if any modal/backdrop is stuck)
-                document.querySelectorAll('.modal.show').forEach(function(modalEl) {
-                    modalEl.classList.remove('show');
-                    modalEl.setAttribute('aria-hidden', 'true');
-                    modalEl.style.display = 'none';
-                });
-                document.querySelectorAll('.modal-backdrop').forEach(function(backdrop) {
-                    backdrop.remove();
-                });
+                // Preserve Bootstrap modals while showing, open, or finishing their hide transition.
+                const hasVisibleBootstrapModal = Array.from(document.querySelectorAll('.modal'))
+                    .some(function(modalEl) {
+                        return window.getComputedStyle(modalEl).display !== 'none';
+                    });
+                if (!hasVisibleBootstrapModal) {
+                    document.querySelectorAll('.modal-backdrop').forEach(function(backdrop) {
+                        backdrop.remove();
+                    });
 
-                document.body.classList.remove('modal-open');
-                document.body.style.removeProperty('overflow');
-                document.body.style.removeProperty('padding-right');
+                    document.body.classList.remove('modal-open');
+                    document.body.style.removeProperty('overflow');
+                    document.body.style.removeProperty('padding-right');
+                }
             } catch (e) {
                 console.warn('Overlay cleanup warning:', e);
             }
@@ -2608,5 +2612,3 @@
     <script src="{{ asset('js/form-validation.js') }}"></script>
 </body>
 </html>
-
-
