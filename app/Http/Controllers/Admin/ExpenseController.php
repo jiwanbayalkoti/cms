@@ -673,7 +673,7 @@ class ExpenseController extends Controller
      */
     public function destroy(Expense $expense)
     {
-        if ($expense->company_id !== auth()->user()->company_id) {
+        if ($expense->company_id !== CompanyContext::getActiveCompanyId()) {
             abort(403);
         }
         // Delete associated images

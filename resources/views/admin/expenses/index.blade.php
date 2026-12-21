@@ -730,7 +730,7 @@
                 <button onclick="closeDeleteExpenseConfirmation()" class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors font-medium">
                     Cancel
                 </button>
-                <button onclick="confirmDeleteExpense()" class="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium">
+                <button onclick="confirmDeleteExpense(this)" class="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium">
                     Delete
                 </button>
             </div>
@@ -1351,22 +1351,30 @@ function closeViewExpenseModal() {
 }
 
 function showDeleteExpenseConfirmation(expenseId, expenseName) {
+    resetDeleteExpenseButton();
     deleteExpenseId = expenseId;
     document.getElementById('delete-expense-name').textContent = expenseName;
     document.getElementById('deleteExpenseConfirmationModal').classList.remove('hidden');
 }
 
+function resetDeleteExpenseButton() {
+    const deleteBtn = document.querySelector('#deleteExpenseConfirmationModal button[onclick^="confirmDeleteExpense"]');
+    if (!deleteBtn) return;
+
+    deleteBtn.disabled = false;
+    deleteBtn.textContent = 'Delete';
+}
+
 function closeDeleteExpenseConfirmation() {
     document.getElementById('deleteExpenseConfirmationModal').classList.add('hidden');
     deleteExpenseId = null;
+    resetDeleteExpenseButton();
 }
 
-function confirmDeleteExpense() {
+function confirmDeleteExpense(deleteBtn) {
     if (!deleteExpenseId) return;
     
     const expenseIdToDelete = deleteExpenseId;
-    const row = document.querySelector(`tr[data-expense-id="${expenseIdToDelete}"]`);
-    const deleteBtn = event.target;
     
     deleteBtn.disabled = true;
     deleteBtn.textContent = 'Deleting...';
@@ -1379,7 +1387,18 @@ function confirmDeleteExpense() {
             'Accept': 'application/json'
         }
     })
-    .then(response => response.json())
+    .then(async response => {
+        let data;
+        try {
+            data = await response.json();
+        } catch (error) {
+            throw new Error(`Could not delete expense (HTTP ${response.status}).`);
+        }
+        if (!response.ok) {
+            throw new Error(data.message || `Could not delete expense (HTTP ${response.status}).`);
+        }
+        return data;
+    })
     .then(data => {
         if (data.success) {
             closeDeleteExpenseConfirmation();
@@ -1388,16 +1407,13 @@ function confirmDeleteExpense() {
             // Refresh the filtered expenses list
             applyFilters(currentPage);
         } else {
-            showNotification(data.message || 'Failed to delete expense record', 'error');
-            deleteBtn.disabled = false;
-            deleteBtn.textContent = 'Delete';
+            throw new Error(data.message || 'Failed to delete expense record.');
         }
     })
     .catch(error => {
         console.error('Error deleting expense:', error);
-        showNotification('An error occurred while deleting', 'error');
-        deleteBtn.disabled = false;
-        deleteBtn.textContent = 'Delete';
+        showNotification(error.message || 'An error occurred while deleting.', 'error');
+        resetDeleteExpenseButton();
     });
 }
 
@@ -1648,4 +1664,3 @@ document.getElementById('cloneExpenseConfirmationModal').addEventListener('click
 </script>
 @endpush
 @endsection
-
