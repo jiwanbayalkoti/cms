@@ -920,6 +920,7 @@ function openCreateExpenseModal() {
     title.textContent = 'Add New Expense';
     methodInput.value = 'POST';
     submitBtn.textContent = 'Add Expense';
+    submitBtn.disabled = false;
     form.reset();
     document.getElementById('expense-date').value = new Date().toISOString().split('T')[0];
     document.getElementById('expense-image-preview').innerHTML = '';
@@ -962,6 +963,7 @@ function openEditExpenseModal(expenseId) {
     title.textContent = 'Edit Expense';
     methodInput.value = 'PUT';
     submitBtn.textContent = 'Update Expense';
+    submitBtn.disabled = false;
     
     document.querySelectorAll('.field-error').forEach(el => {
         el.style.display = 'none';
@@ -1208,6 +1210,9 @@ function submitExpenseForm(e) {
 
 function closeExpenseModal() {
     document.getElementById('expenseModal').classList.add('hidden');
+    const submitBtn = document.getElementById('expense-submit-btn');
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Add Expense';
     currentExpenseId = null;
     document.getElementById('expenseForm').reset();
     document.getElementById('expense-image-preview').innerHTML = '';
