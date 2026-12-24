@@ -323,6 +323,7 @@
             <form id="supplierPaymentForm">
                 @csrf
                 <input type="hidden" name="supplier_id" id="sp_supplier_id" value="">
+                <input type="hidden" name="beneficiary_type" id="sp_beneficiary_type" value="supplier">
                 <div class="mb-4 p-3 bg-amber-50 border border-amber-100 rounded-lg">
                     <span class="text-sm text-gray-600">Supplier:</span>
                     <span class="font-semibold text-gray-900" id="sp_supplier_label">—</span>
@@ -585,6 +586,7 @@ function addSupplierPaymentToList(payment) {
 function openSupplierPaymentModal(supplierId, supplierName) {
     const modal = document.getElementById('supplierPaymentModal');
     document.getElementById('sp_supplier_id').value = supplierId;
+    document.getElementById('sp_beneficiary_type').value = 'supplier';
     document.getElementById('sp_supplier_label').textContent = supplierName || '—';
     document.querySelectorAll('#supplierPaymentForm .field-error-sp').forEach(el => {
         el.style.display = 'none';
@@ -733,16 +735,18 @@ function submitSupplierForm(e) {
     const form = e.target;
     const submitBtn = document.getElementById('supplier-submit-btn');
     const originalText = submitBtn.textContent;
+    const isUpdate = currentSupplierId !== null;
+    const supplierId = currentSupplierId;
     
     submitBtn.disabled = true;
     submitBtn.textContent = 'Saving...';
     
     const formData = new FormData(form);
-    const url = currentSupplierId 
-        ? `/admin/suppliers/${currentSupplierId}`
+    const url = isUpdate
+        ? `/admin/suppliers/${supplierId}`
         : '/admin/suppliers';
     
-    if (currentSupplierId) {
+    if (isUpdate) {
         formData.append('_method', 'PUT');
     }
     
@@ -759,13 +763,12 @@ function submitSupplierForm(e) {
     .then(data => {
         if (data.success) {
             showNotification(data.message, 'success');
-            closeSupplierModal();
-            
-            if (currentSupplierId) {
+            if (isUpdate) {
                 updateSupplierRow(data.supplier);
             } else {
                 addSupplierRow(data.supplier);
             }
+            closeSupplierModal();
         } else {
             if (data.errors) {
                 Object.keys(data.errors).forEach(field => {
@@ -787,7 +790,7 @@ function submitSupplierForm(e) {
     })
     .finally(() => {
         submitBtn.disabled = false;
-        submitBtn.textContent = currentSupplierId ? 'Update Supplier' : originalText;
+        submitBtn.textContent = isUpdate ? 'Update Supplier' : originalText;
     });
 }
 
